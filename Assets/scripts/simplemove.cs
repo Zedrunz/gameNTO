@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 public class simplemove : MonoBehaviour
 {
-    public float speed = 7f; // Скорость движения как у куба/персонажа
+    public float speed = 7f; 
     public Transform cameraTransform;
     private Rigidbody rb;
 

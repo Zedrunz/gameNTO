@@ -3,7 +3,17 @@ guid: db5d08d58f1abdf41945cac41a649d1a
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ne_polomano.png
+    second: {fileID: 2100000, guid: 83e54c6aa8b6acf419719f0fd8ea6a35, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: texture
+    second: {fileID: 2100000, guid: b90ce502d7179774ead75713925c3280, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

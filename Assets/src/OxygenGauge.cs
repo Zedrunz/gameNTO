@@ -63,6 +63,12 @@ public class OxygenGauge : MonoBehaviour
         UpdateUI();
     }
 
+    private void OnValidate()
+    {
+        UpdateUI();
+        OnOxygenChanged?.Invoke(oxygen);
+    }
+
     private void Update()
     {
         if (oxygen <= 0f) return;
@@ -83,7 +89,14 @@ public class OxygenGauge : MonoBehaviour
 
     private void Decrease()
     {
-        oxygen = Mathf.Max(0f, oxygen - decreasePerTick);
+        SetOxygen(oxygen - decreasePerTick);
+    }
+
+    public void SetOxygen(float value)
+    {
+        oxygen = Mathf.Clamp(value, 0f, 100f);
+        if (oxygen > 0f) emptyFired = false;
+
         UpdateUI();
         OnOxygenChanged?.Invoke(oxygen);
         onOxygenChanged?.Invoke();
@@ -96,26 +109,35 @@ public class OxygenGauge : MonoBehaviour
         }
     }
 
+    [ContextMenu("Test: 100%")]
+    private void Test100() => SetOxygen(100f);
+
+    [ContextMenu("Test: 75%")]
+    private void Test75() => SetOxygen(75f);
+
+    [ContextMenu("Test: 50%")]
+    private void Test50() => SetOxygen(50f);
+
+    [ContextMenu("Test: 25%")]
+    private void Test25() => SetOxygen(25f);
+
+    [ContextMenu("Test: 0%")]
+    private void Test0() => SetOxygen(0f);
+
     private void UpdateUI()
     {
         if (fillImage != null)
         {
             fillImage.fillAmount = oxygen / 100f;
-            if (useColorGradient)
+            if (useColorGradient && colorGradient != null)
                 fillImage.color = colorGradient.Evaluate(oxygen / 100f);
         }
 
-        if (label != null)
-            label.text = showPercentage ? $"O2 {Mathf.RoundToInt(oxygen)}%" : "O2";
     }
 
     /// <summary>Добавить кислород (аптечка, бонус и т.п.)</summary>
     public void AddOxygen(float amount)
     {
-        oxygen = Mathf.Clamp(oxygen + amount, 0f, 100f);
-        if (oxygen > 0f) emptyFired = false;
-        UpdateUI();
-        OnOxygenChanged?.Invoke(oxygen);
-        onOxygenChanged?.Invoke();
+        SetOxygen(oxygen + amount);
     }
 }

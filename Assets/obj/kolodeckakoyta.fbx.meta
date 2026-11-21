@@ -7,13 +7,48 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: ne_polomano.png
-    second: {fileID: 2100000, guid: 83e54c6aa8b6acf419719f0fd8ea6a35, type: 2}
+      name: room_atlas
+    second: {fileID: 2100000, guid: 066548bbcded8077efcfe3fb2c3ea935, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: texture
-    second: {fileID: 2100000, guid: b90ce502d7179774ead75713925c3280, type: 2}
+      name: room_panel
+    second: {fileID: 2100000, guid: 9918f2191616116c7655998523f8a6e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: room_trim
+    second: {fileID: 2100000, guid: e18ead32b53e40fb73d93a3c91b089f7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: prop_shelf
+    second: {fileID: 2100000, guid: 640e43c1a5fab762d8897c0d4aed5f11, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: prop_sofa
+    second: {fileID: 2100000, guid: 051bacd7705bc071f70228e972f4e235, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: prop_pillar
+    second: {fileID: 2100000, guid: a44231961c406d98ccd509316fa34037, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: prop_ya
+    second: {fileID: 2100000, guid: f5434819ba8bef839f922e66046cbadf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: prop_yb
+    second: {fileID: 2100000, guid: bc3acb65862316574debf8b190af4c54, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: prop_yc
+    second: {fileID: 2100000, guid: 5082e9ba8c81d13c4cadddad2d914798, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

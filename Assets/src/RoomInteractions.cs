@@ -221,6 +221,7 @@ public class RoomInteractions : MonoBehaviour
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && cam != null &&
             (camState == CamState.Idle || camState == CamState.Focused))
         {
+            if (InspectableVaporize.ConsumedClickFrame == Time.frameCount) return;
             Vector2 pos = Mouse.current.position.ReadValue();
             Debug.Log("RoomInteractions: click at " + pos);
             Ray ray = cam.ScreenPointToRay(pos);

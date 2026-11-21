@@ -332,13 +332,18 @@ public class RoomInteractions : MonoBehaviour
         valveDoorMoving = false;
     }
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void AutoBootstrap()
     {
-        if (FindAnyObjectByType<RoomInteractions>() == null)
-        {
-            var go = new GameObject("Interactions");
-            go.AddComponent<RoomInteractions>();
-        }
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        if (scene.name == "Menu") return;
+        if (FindAnyObjectByType<RoomInteractions>() != null) return;
+        var go = new GameObject("Interactions");
+        go.AddComponent<RoomInteractions>();
     }
 }

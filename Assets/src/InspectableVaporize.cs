@@ -84,6 +84,7 @@ public class InspectableVaporize : MonoBehaviour
     private IEnumerator Sequence()
     {
         _triggered = true;
+        QuestHints.DocumentCollected();
         Release();
 
         Vector3 startPos = transform.position;

@@ -7,22 +7,28 @@ public static class RuntimeCheck
 {
     public static void Run()
     {
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/obj/kolodeckakoyta.fbx");
-        var inst = Object.Instantiate(prefab);
-        var go = new GameObject("Interactions");
-        var comp = go.AddComponent<RoomInteractions>();
-        var mi = typeof(RoomInteractions).GetMethod("Start", BindingFlags.NonPublic | BindingFlags.Instance);
-        mi.Invoke(comp, null);
-        var door = GameObject.Find("LockerDoor");
-        var pivot = GameObject.Find("LockerDoorPivot");
-        Debug.Log("DOOR " + (door != null) + " pivot " + (pivot != null));
-        if (door != null)
-        {
-            var col = door.GetComponent<MeshCollider>();
-            Debug.Log("DOOR collider " + (col != null) + " colliders total " + Object.FindObjectsOfType<MeshCollider>().Length);
-        }
-
-        foreach (var r in Object.FindObjectsOfType<MeshRenderer>())
+        var roomPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/obj/kolodeckakoyta.fbx");
+        var lampPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/obj/Лампа.fbx");
+        var room = Object.Instantiate(roomPrefab);
+        var lamp = Object.Instantiate(lampPrefab);
+        lamp.transform.position = new Vector3(3.5f, 5.4f, -3.0f);
+        var lightGO = new GameObject("LampLight");
+        lightGO.transform.SetParent(lamp.transform, false);
+        var lt = lightGO.AddComponent<Light>();
+        lt.type = LightType.Point;
+        lt.intensity = 2.62f; lt.range = 6400f;
+        var interactions = new GameObject("Interactions").AddComponent<RoomInteractions>();
+        typeof(RoomInteractions).GetMethod("Start", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(interactions, null);
+        var glass = GameObject.Find("LampGlass");
+        var glassR = glass != null ? glass.GetComponent<MeshRenderer>() : null;
+        Debug.Log("GLASS found=" + (glass != null) + " shadows=" + (glassR != null ? glassR.shadowCastingMode.ToString() : "n/a"));
+        var lampLight = lamp.GetComponentInChildren<Light>();
+        Debug.Log("LAMP light at " + (lampLight != null ? lampLight.transform.position.ToString() : "none") + " range=" + (lampLight != null ? lampLight.range : 0) + " shadows=" + (lampLight != null ? lampLight.shadows.ToString() : "-"));
+        var vd = GameObject.Find("ValveDoorPivot");
+        Debug.Log("VALVEDOOR pivot found=" + (vd != null));
+        if (vd != null)
+            vd.transform.localRotation = Quaternion.AngleAxis(95f, vd.transform.InverseTransformDirection(Vector3.up));
+        foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
         {
             var arr = new Material[r.sharedMaterials.Length];
             for (int i = 0; i < arr.Length; i++)
@@ -31,64 +37,38 @@ public static class RuntimeCheck
                 var std = new Material(Shader.Find("Standard"));
                 std.SetFloat("_Cull", 0f);
                 string tp = "Assets/obj/" + (mm ? mm.name : "none") + ".png";
-                if (System.IO.File.Exists(tp))
+                if (File.Exists(tp))
                 {
                     var t = new Texture2D(2, 2);
-                    t.LoadImage(System.IO.File.ReadAllBytes(tp));
+                    t.LoadImage(File.ReadAllBytes(tp));
                     std.mainTexture = t;
                 }
+                std.color = new Color(0.8f, 0.8f, 0.8f);
                 arr[i] = std;
             }
             r.sharedMaterials = arr;
         }
+        var frame = GameObject.Find("ValveFrame");
+        Vector3 cpos = frame != null ? frame.GetComponent<Renderer>().bounds.center : Vector3.zero;
+        Vector3 camPos = cpos + new Vector3(0f, 0.1f, 1.9f);
         var camGO = new GameObject("cam");
         var cam = camGO.AddComponent<Camera>();
         cam.tag = "MainCamera";
-        {
-            Vector3 eye = new Vector3(1.45f, 2.2f, -7.2f);
-            Vector3 target = door != null ? door.GetComponent<Renderer>().bounds.center : Vector3.zero;
-            Ray r = new Ray(eye, (target - eye).normalized);
-            if (Physics.Raycast(r, out RaycastHit h, 200f))
-                Debug.Log("RAY DOOR hit=" + h.collider.name + " dist=" + h.distance.ToString("F2"));
-            else
-                Debug.Log("RAY DOOR miss");
-            var locker = GameObject.Find("Locker");
-            if (locker != null)
-            {
-                Vector3 lc = locker.GetComponent<Renderer>().bounds.center;
-                Ray r2 = new Ray(eye, (lc - eye).normalized);
-                if (Physics.Raycast(r2, out RaycastHit h2, 200f))
-                    Debug.Log("RAY LOCKER hit=" + h2.collider.name + " dist=" + h2.distance.ToString("F2"));
-                else
-                    Debug.Log("RAY LOCKER miss");
-            }
-        }
-        cam.nearClipPlane = 0.05f;
-        cam.farClipPlane = 1000f;
-        camGO.transform.position = new Vector3(1.45f, 2.2f, -7.2f);
-        camGO.transform.LookAt(new Vector3(1.45f, 2.35f, -9.45f));
-        if (pivot != null)
-        {
-            Vector3 eye2 = new Vector3(1.45f, 2.2f, -7.2f);
-            Vector3 t2 = door.GetComponent<Renderer>().bounds.center;
-            var hits = Physics.RaycastAll(new Ray(eye2, (t2 - eye2).normalized), 200f);
-            foreach (var hh in hits) Debug.Log("BEFORE hit=" + hh.collider.name + " d=" + hh.distance.ToString("F2"));
-            pivot.transform.localRotation = Quaternion.Euler(0f, -100f, 0f);
-        }
-        var lightGO = new GameObject("light");
-        var lt = lightGO.AddComponent<Light>();
-        lt.type = LightType.Directional;
-        lt.intensity = 1.2f;
-        lightGO.transform.rotation = Quaternion.Euler(50, 30, 0);
-
-        var rt = new RenderTexture(800, 600, 24);
-        cam.targetTexture = rt;
-        cam.Render();
+        cam.nearClipPlane = 0.05f; cam.farClipPlane = 1000f;
+        camGO.transform.position = camPos;
+        camGO.transform.LookAt(cpos);
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.15f, 0.15f, 0.17f);
+        var sun = new GameObject("sun").AddComponent<Light>();
+        sun.type = LightType.Directional; sun.intensity = 1f;
+        sun.transform.rotation = Quaternion.Euler(50, 30, 0);
+        var rt = new RenderTexture(900, 650, 24);
+        cam.targetTexture = rt; cam.Render();
         RenderTexture.active = rt;
-        var tex = new Texture2D(800, 600, TextureFormat.RGB24, false);
-        tex.ReadPixels(new Rect(0, 0, 800, 600), 0, 0);
+        var tex = new Texture2D(900, 650, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 900, 650), 0, 0);
         tex.Apply();
-        File.WriteAllBytes("D:/Unit/gameNTO/Tools/gltf_fix/door_unity.png", tex.EncodeToPNG());
-        Debug.Log("DOOR SCREENSHOT SAVED");
+        File.WriteAllBytes("D:/Unit/gameNTO/Tools/gltf_fix/valve_open_unity.png", tex.EncodeToPNG());
+        Debug.Log("VALVE SCREENSHOT SAVED");
     }
 }

@@ -212,9 +212,23 @@ print('valve bar clusters:', len(clusters), [len(c['faces']) for c in clusters])
 for i, c in enumerate(clusters):
     parts['ValveBar%d' % (i + 1)] += c['faces']
 
+# split valve panel frame into box + front door
+vbox, vdoor = [], []
+for f in parts['ValveFrame']:
+    zmin = min(v[2] for v in f['vs'])
+    if zmin >= -925.0:
+        vdoor.append(f)
+    else:
+        vbox.append(f)
+parts['ValveFrame'] = vbox
+parts['ValveDoor'] = vdoor
+
+
 parts['SafeControl1'] += quadify('Mesh_0.003')
 parts['SafeControl2'] += quadify('Mesh_1.002')
 parts['SafeControl3'] += quadify('Mesh_2.002')
+
+
 
 parts['Room'] = dedupe_nudge(parts['Room'], CENTER)
 for name in list(parts.keys()):
@@ -270,6 +284,27 @@ for f in ceil:
     f['uv'] = newuv
     fixed += 1
 print('ceiling black faces fixed:', fixed)
+
+
+# --- fix normals: interior faces must face the room center ---
+def _norm(vs):
+    e1 = [vs[1][k]-vs[0][k] for k in range(3)]
+    e2 = [vs[2][k]-vs[0][k] for k in range(3)]
+    cr = [e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]]
+    return cr
+flipped = 0
+for f in parts['Room']:
+    vs = f['vs']
+    c = [sum(v[k] for v in vs)/len(vs) for k in range(3)]
+    if not (-850 <= c[0] <= 150 and -5 <= c[1] <= 601 and -950 <= c[2] <= 250):
+        continue
+    cr = _norm(vs)
+    d = [CENTER[k]-c[k] for k in range(3)]
+    if sum(cr[k]*d[k] for k in range(3)) < 0:
+        f['vs'] = list(vs)[::-1]
+        f['uv'] = list(f['uv'])[::-1]
+        flipped += 1
+print('room faces flipped to face interior:', flipped)
 
 for name in sorted(parts):
     print('%-14s faces:%d' % (name, len(parts[name])))

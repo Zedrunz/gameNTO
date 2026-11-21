@@ -133,6 +133,8 @@ public class OxygenGauge : MonoBehaviour
                 fillImage.color = colorGradient.Evaluate(oxygen / 100f);
         }
 
+        if (label != null)
+            label.text = showPercentage ? Mathf.RoundToInt(oxygen) + "%" : string.Empty;
     }
 
     /// <summary>Добавить кислород (аптечка, бонус и т.п.)</summary>

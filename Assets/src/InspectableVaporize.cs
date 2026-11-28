@@ -76,6 +76,8 @@ public class InspectableVaporize : MonoBehaviour
     {
         _triggered = true;
         QuestHints.DocumentCollected();
+        var collector = GetComponent<Glubina.DocumentCollector>();
+        if (collector != null) collector.Collect();
         Release();
 
         Vector3 startPos = transform.position;

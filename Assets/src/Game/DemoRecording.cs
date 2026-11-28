@@ -50,7 +50,9 @@ namespace Glubina
             File.WriteAllText(Path.Combine(OutputDir, "DONE.txt"),
                 "frames=" + Directory.GetFiles(OutputDir, "f_*.png").Length + "\nelapsed=" + (s != null ? s.State.elapsed : 0f));
             yield return new WaitForSecondsRealtime(0.3f);
+#if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
+#endif
         }
     }
 }

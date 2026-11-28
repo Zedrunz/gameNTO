@@ -44,6 +44,14 @@ namespace Glubina
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
 
+        // Игра запускается и без перехода из меню: Play прямо на сцене asd.
+        // В этом случае sceneLoaded уже не сработает, поэтому проверяем активную сцену.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void BootstrapCurrentScene()
+        {
+            OnSceneLoaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+        }
+
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (scene.name == "Menu") return;

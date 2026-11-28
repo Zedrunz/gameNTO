@@ -33,11 +33,10 @@ public class MenuUI : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        CreateLabel(canvas.transform, "gameNTO", 110, new Vector2(0f, 210f), new Color(0.92f, 0.95f, 1f), FontStyle.Bold);
-        CreateLabel(canvas.transform, "Кислород не бесконечен", 36, new Vector2(0f, 110f), new Color(0.65f, 0.7f, 0.75f), FontStyle.Normal);
+        CreateLabel(canvas.transform, "Глубина", 110, new Vector2(0f, 130f), new Color(0.92f, 0.95f, 1f), FontStyle.Bold);
 
-        CreateButton(canvas.transform, "Играть", new Vector2(0f, -10f), () => SceneManager.LoadScene("asd"));
-        CreateButton(canvas.transform, "Выйти", new Vector2(0f, -120f), Quit);
+        CreateButton(canvas.transform, "Играть", new Vector2(0f, -30f), () => SceneManager.LoadScene("asd"));
+        CreateButton(canvas.transform, "Выйти", new Vector2(0f, -140f), Quit);
     }
 
     private static void CreateLabel(Transform parent, string text, int size, Vector2 position, Color color, FontStyle style)

@@ -12,6 +12,7 @@ public class QuestHints : MonoBehaviour
     private static QuestHints instance;
 
     private Text label;
+    private GameObject strip;
     private Collider doorCollider;
     private string persistentHint = IntroHint;
     private float tempTimer;
@@ -37,7 +38,7 @@ public class QuestHints : MonoBehaviour
         instance = this;
         total = FindObjectsByType<InspectableVaporize>().Length;
         BuildUI();
-        label.text = persistentHint;
+        label.text = string.Empty;  // задачу показывает строка objective, дубль снизу не нужен
     }
 
     private void Start()
@@ -50,12 +51,29 @@ public class QuestHints : MonoBehaviour
         }
     }
 
+    private void OnDisable()
+    {
+        // Компонент отключают из GameSession.Start: старый подсказчик уступает новой логике.
+        // Раньше Update переставал тикать, а текст в центре экрана оставался навсегда —
+        // именно он не пропадал при клике.
+        tempTimer = 0f;
+        if (label != null) label.text = string.Empty;
+        if (instance == this) instance = null;
+    }
+
     private void Update()
     {
         if (tempTimer > 0f)
         {
             tempTimer -= Time.deltaTime;
-            if (tempTimer <= 0f) label.text = persistentHint;
+            if (tempTimer <= 0f) label.text = string.Empty;
+        }
+
+        // Любой клик убирает висящую подсказку, чтобы она не оставалась поверх игры.
+        if (!string.IsNullOrEmpty(label.text) && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            label.text = string.Empty;
+            tempTimer = 0f;
         }
 
         if (!doorCollider || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame) return;
@@ -75,7 +93,7 @@ public class QuestHints : MonoBehaviour
         if (instance.total > 0 && instance.collected >= instance.total)
         {
             instance.persistentHint = ExitHint;
-            if (instance.tempTimer <= 0f) instance.label.text = ExitHint;
+            if (instance.tempTimer <= 0f) instance.ShowTemporary(ExitHint, 6f);
         }
     }
 
@@ -98,38 +116,26 @@ public class QuestHints : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        var strip = new GameObject("Strip", typeof(Image));
-        var stripRect = strip.GetComponent<RectTransform>();
-        stripRect.SetParent(canvasGo.transform, false);
-        stripRect.anchorMin = new Vector2(0f, 0f);
-        stripRect.anchorMax = new Vector2(1f, 0f);
-        stripRect.pivot = new Vector2(0.5f, 0f);
-        stripRect.sizeDelta = new Vector2(0f, 150f);
-        stripRect.anchoredPosition = Vector2.zero;
-
-        var stripImage = strip.GetComponent<Image>();
-        stripImage.color = new Color(0f, 0f, 0f, 0.45f);
-        stripImage.raycastTarget = false;
-
         var textGo = new GameObject("Hint", typeof(Text));
-        textGo.transform.SetParent(strip.transform, false);
+        textGo.transform.SetParent(canvasGo.transform, false);
         label = textGo.GetComponent<Text>();
         label.font = UIFont.Default;
-        label.fontSize = 34;
-        label.color = Color.white;
-        label.alignment = TextAnchor.MiddleCenter;
+        label.fontSize = 26;
+        label.color = new Color(0.86f, 0.88f, 0.89f);
+        label.alignment = TextAnchor.LowerCenter;
         label.horizontalOverflow = HorizontalWrapMode.Wrap;
         label.verticalOverflow = VerticalWrapMode.Overflow;
         label.raycastTarget = false;
 
         var shadow = textGo.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0f, 0f, 0f, 0.8f);
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
         shadow.effectDistance = new Vector2(1.5f, -2f);
 
         var textRect = textGo.GetComponent<RectTransform>();
-        textRect.anchorMin = Vector2.zero;
-        textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = new Vector2(60f, 10f);
-        textRect.offsetMax = new Vector2(-60f, -10f);
+        textRect.anchorMin = new Vector2(0.5f, 0f);
+        textRect.anchorMax = new Vector2(0.5f, 0f);
+        textRect.pivot = new Vector2(0.5f, 0f);
+        textRect.sizeDelta = new Vector2(1200f, 80f);
+        textRect.anchoredPosition = new Vector2(0f, 56f);
     }
 }

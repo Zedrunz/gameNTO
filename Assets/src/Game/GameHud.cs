@@ -24,12 +24,17 @@ namespace Glubina
         private Canvas canvas;
         private GameObject tutorialPanel;
         private GameObject keypadPanel;
+        private GameObject keypadShade;
         private Text keypadDisplay;
+        private int codeLength = 3;
         private string keypadBuffer = "";
         private float shakeTimer;
         private RectTransform keypadRect;
+        private RectTransform assistantRoot;
+
         private GameObject endingPanel;
         private float clickCooldown;
+        private bool hoverHiddenByClick;
 
         private static readonly Color Panel = new Color(0.05f, 0.06f, 0.07f, 0.82f);
         private static readonly Color Accent = new Color(0.66f, 0.85f, 0.45f);
@@ -98,41 +103,65 @@ namespace Glubina
 
         private void BuildHoverLabel()
         {
-            hoverLabel = MakeText(canvas.transform, "", 18, TextAnchor.MiddleCenter,
-                new Vector2(0f, 24f), new Vector2(600f, 28f), Dim);
+            // Ширина и перенос: длинные подсказки приборов раньше обрезались на 600 px.
+            hoverLabel = MakeText(canvas.transform, "", 18, TextAnchor.LowerCenter,
+                new Vector2(0f, 26f), new Vector2(980f, 54f), Dim);
             hoverLabel.rectTransform.anchorMin = hoverLabel.rectTransform.anchorMax = new Vector2(0.5f, 0f);
             hoverLabel.rectTransform.pivot = new Vector2(0.5f, 0f);
-            hoverLabel.rectTransform.anchoredPosition = new Vector2(0f, 24f);
+            hoverLabel.rectTransform.anchoredPosition = new Vector2(0f, 26f);
+            hoverLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+            hoverLabel.verticalOverflow = VerticalWrapMode.Overflow;
             hoverLabel.gameObject.SetActive(false);
         }
 
         private void BuildLog()
         {
             var panel = MakePanel(canvas.transform, "Log", new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(24f, 24f), new Vector2(740f, 220f), new Vector2(0f, 0f));
+                new Vector2(24f, 24f), new Vector2(520f, 220f), new Vector2(0f, 0f));
             logRoot = panel;
-            panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.5f);
+            // Фон лога убираем: строки должны читаться на сцене, без чёрной плашки в углу.
+            var bg = panel.GetComponent<Image>();
+            if (bg != null) bg.enabled = false;
         }
 
         private void BuildAssistant()
         {
-            var panel = MakePanel(canvas.transform, "LoopAssistant", new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-24f, 24f), new Vector2(430f, 142f), new Vector2(1f, 0f));
-            MakeText(panel, "БОРТ-БОТ · КОНТРОЛЬ ЦИКЛА", 15, TextAnchor.UpperLeft,
-                new Vector2(14f, -10f), new Vector2(402f, 22f), Accent);
-            assistantLabel = MakeText(panel, "Проверяю системы отсека...", 18, TextAnchor.UpperLeft,
-                new Vector2(14f, -34f), new Vector2(402f, 58f), Dim);
+            // Та же графика, что у строки задачи: без чёрной карточки, только тонкая линия сверху.
+            var root = new GameObject("LoopAssistant", typeof(RectTransform));
+            var rt = root.GetComponent<RectTransform>();
+            rt.SetParent(canvas.transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(1f, 0f);
+            rt.anchoredPosition = new Vector2(-24f, 26f);
+            rt.sizeDelta = new Vector2(520f, 132f);
 
-            var hint = MakeKeyButton(panel, "Подсказать", new Vector2(-112f, -102f), new Vector2(150f, 32f));
-            var hintText = hint.GetComponentInChildren<Text>();
-            if (hintText != null) hintText.fontSize = 16;
+            var divider = new GameObject("Divider", typeof(Image));
+            var line = divider.GetComponent<RectTransform>();
+            line.SetParent(rt, false);
+            line.anchorMin = line.anchorMax = new Vector2(0f, 1f);
+            line.pivot = new Vector2(0f, 1f);
+            line.anchoredPosition = new Vector2(0f, 0f);
+            line.sizeDelta = new Vector2(520f, 1f);
+            var lineColor = Accent;
+            lineColor.a = 0.55f;
+            var dividerImage = divider.GetComponent<Image>();
+            dividerImage.color = lineColor;
+            dividerImage.raycastTarget = false;
+
+            MakeText(rt, "БОРТ-БОТ · КОНТРОЛЬ ЦИКЛА", 15, TextAnchor.UpperLeft,
+                new Vector2(0f, -12f), new Vector2(520f, 20f), Accent);
+            assistantLabel = MakeText(rt, "Проверяю системы отсека...", 18, TextAnchor.UpperLeft,
+                new Vector2(0f, -38f), new Vector2(520f, 58f), Dim);
+
+            var hint = MakeFlatButton(rt, "Подсказать", new Vector2(0f, -104f), new Vector2(150f, 24f));
             hint.onClick.AddListener(() =>
             {
                 if (LoopAssistant.Instance != null) LoopAssistant.Instance.RequestHint();
             });
-            MakeText(panel, "или кликните по дрону", 13, TextAnchor.UpperLeft,
-                new Vector2(20f, -108f), new Vector2(250f, 22f), new Color(0.6f, 0.63f, 0.66f));
+
+            assistantRoot = rt;
         }
+
 
         public void SetAssistantText(string text)
         {
@@ -181,11 +210,14 @@ namespace Glubina
 
         public void Tick(ShipState s, GameSession sess)
         {
+            // Клики первыми: закрытие подсказок не должно зависеть от обновления приборов и наведения.
+            HandleClicks(sess);
+
             UpdateObjective(sess, s);
             UpdateHover();
             if (indicators != null) indicators.Tick(sess, s);
 
-            if (tutorialPanel != null && (s.elapsed > 24f || sess.DigitsCollected > 0))
+            if (tutorialPanel != null && sess.DigitsCollected > 0)
                 HideTutorial();
 
             if (shakeTimer > 0f)
@@ -196,8 +228,6 @@ namespace Glubina
                 if (shakeTimer <= 0f && keypadRect != null) keypadRect.anchoredPosition = Vector2.zero;
             }
             if (clickCooldown > 0f) clickCooldown -= Time.deltaTime;
-
-            HandleClicks();
         }
 
         private string CurrentObjective(GameSession sess, ShipState s)
@@ -236,6 +266,18 @@ namespace Glubina
 
         private void UpdateHover()
         {
+            var pointer = UnityEngine.InputSystem.Mouse.current;
+            // После клика подсказка не должна висеть на приборе: она вернётся, только когда мышь сдвинут.
+            if (hoverHiddenByClick)
+            {
+                if (pointer != null && pointer.delta.ReadValue().sqrMagnitude > 4f) hoverHiddenByClick = false;
+                else
+                {
+                    if (hoverLabel != null) hoverLabel.gameObject.SetActive(false);
+                    return;
+                }
+            }
+
             if (hoverLabel == null || keypadPanel != null || endingPanel != null || tutorialPanel != null ||
                 (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
             {
@@ -265,24 +307,98 @@ namespace Glubina
                 return;
             }
 
-            hoverLabel.text = dev.Config.title;
+            hoverLabel.text = dev.Config.title + "  ·  " + HintFor(dev.Config.id);
             hoverLabel.gameObject.SetActive(true);
         }
 
-        private void HandleClicks()
+        /// <summary>
+        /// Что прибор делает и к чему приведёт. Требование задания: объяснять цель,
+        /// состояние системы и последствия через интерфейс и объекты, а не только окном на старте.
+        /// </summary>
+        private static string HintFor(string id)
+        {
+            switch (id)
+            {
+                case "airValve": return "даёт кислород, сажает давление";
+                case "compressor": return "поднимает давление, тратит кислород";
+                case "reactorSwitch": return "включается при достаточном давлении";
+                case "documentSafe": return "нужен код из документов";
+                case "exitDoor": return "выход, когда всё собрано";
+                case "supplyCrate": return "запас для отсека";
+                case "breachPatch": return "закрывает пробоину, держит давление";
+                default: return "";
+            }
+        }
+
+        private Button MakeFlatButton(Transform parent, string label, Vector2 pos, Vector2 size2)
+        {
+            // Кнопка-текст: без плашки, только подчёркивание тонкой линией.
+            var go = new GameObject("Flat_" + label, typeof(Image), typeof(Button));
+            var rt = go.GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size2;
+
+            var img = go.GetComponent<Image>();
+            img.color = new Color(1f, 1f, 1f, 0f);
+            img.raycastTarget = true;
+
+            var b = go.GetComponent<Button>();
+            b.targetGraphic = img;
+            var colors = b.colors;
+            colors.normalColor = new Color(1f, 1f, 1f, 0f);
+            colors.highlightedColor = new Color(1f, 1f, 1f, 0.06f);
+            colors.pressedColor = new Color(1f, 1f, 1f, 0.12f);
+            colors.selectedColor = new Color(1f, 1f, 1f, 0f);
+            colors.fadeDuration = 0.08f;
+            b.colors = colors;
+
+            var underline = new GameObject("Underline", typeof(Image));
+            var urt = underline.GetComponent<RectTransform>();
+            urt.SetParent(rt, false);
+            urt.anchorMin = new Vector2(0f, 0f);
+            urt.anchorMax = new Vector2(1f, 0f);
+            urt.pivot = new Vector2(0.5f, 0f);
+            urt.offsetMin = new Vector2(0f, 0f);
+            urt.offsetMax = new Vector2(0f, 1f);
+            var uimg = underline.GetComponent<Image>();
+            uimg.color = new Color(Accent.r, Accent.g, Accent.b, 0.5f);
+            uimg.raycastTarget = false;
+
+            var t = MakeText(rt, label, 16, TextAnchor.MiddleLeft, Vector2.zero, size2, Accent);
+            var trt = t.rectTransform;
+            trt.anchorMin = new Vector2(0f, 0f);
+            trt.anchorMax = new Vector2(1f, 1f);
+            trt.pivot = new Vector2(0.5f, 0.5f);
+            trt.offsetMin = new Vector2(0f, 2f);
+            trt.offsetMax = Vector2.zero;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            return b;
+        }
+
+        private void HandleClicks(GameSession sess)
         {
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
-            if (keypadPanel != null || endingPanel != null) return;
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
-            if (clickCooldown > 0f) return;
-            clickCooldown = 0.05f;
 
+            // Модальные экраны сами обрабатывают мышь через кнопки.
+            if (keypadPanel != null || endingPanel != null) return;
+
+            // Обучение закрывается ЛЮБЫМ кликом — в том числе по самой панели.
+            // Раньше здесь стояла проверка IsPointerOverGameObject, и панель съедала клик:
+            // игрок щёлкал по тексту, курсор считался «над UI», обработчик выходил, обучение висело.
             if (tutorialPanel != null)
             {
                 HideTutorial();
                 return;
             }
+
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+            if (clickCooldown > 0f) return;
+            clickCooldown = 0.05f;
+            hoverHiddenByClick = true;
 
             Camera cam = Camera.main;
             if (cam == null) return;
@@ -306,20 +422,35 @@ namespace Glubina
             if (tutorialPanel != null) return;
             var panel = MakePanel(canvas.transform, "Tutorial", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 Vector2.zero, new Vector2(860f, 320f), new Vector2(0.5f, 0.5f));
-            panel.GetComponent<Image>().color = new Color(0.04f, 0.05f, 0.06f, 0.95f);
-            MakeText(panel, "КАК ИГРАТЬ", 26, TextAnchor.UpperLeft, new Vector2(28f, -20f), new Vector2(500f, 32f), Accent);
+            var panelBg = panel.GetComponent<Image>();
+            panelBg.color = new Color(0.04f, 0.05f, 0.06f, 0.95f);
+            // Панель ловит клик сама: иначе щелчок по тексту уходил в мир под ней.
+            panelBg.raycastTarget = true;
+
+            var title = MakeText(panel, "КАК ИГРАТЬ", 26, TextAnchor.UpperLeft, new Vector2(28f, -20f), new Vector2(500f, 32f), Accent);
+            title.rectTransform.anchorMin = new Vector2(0f, 1f);
+            title.rectTransform.anchorMax = new Vector2(0f, 1f);
+
             var body = MakeText(panel,
-                "Мышь — единственный инструмент.\n\n" +
-                "· Ведите курсор к краю экрана, чтобы осмотреться.\n" +
-                "· Кликайте по предметам: вентиль, кнопки, сейф, ящик.\n" +
-                "· Кислород падает всегда. Вентиль даёт воздух, но снижает давление.\n" +
-                "· Реактор включается только при достаточном давлении.\n" +
-                "· Документы содержат цифры кода от сейфа.\n\n" +
-                "Соберите документы, откройте сейф и уйдите через шлюз.",
+                "Мышь. Край экрана — осмотреться, клик по предмету — действие.\n\n" +
+                "Кислород уходит всегда. Вентиль даёт воздух, но сажает давление.\n" +
+                "Реактор не запустится, пока давление мало.\n" +
+                "Документы — цифры кода. Сейф, шлюз, выход.\n" +
+                "На щитке лампы: горят все — запас полный, гаснут по одной — кончается.",
                 20, TextAnchor.UpperLeft, new Vector2(28f, -58f), new Vector2(804f, 210f), Dim);
             body.lineSpacing = 1.12f;
-            MakeText(panel, "щелчок в любом месте — начать", 17, TextAnchor.LowerCenter,
-                new Vector2(28f, 14f), new Vector2(804f, 24f), new Color(0.6f, 0.63f, 0.66f));
+            body.rectTransform.anchorMin = new Vector2(0f, 1f);
+            body.rectTransform.anchorMax = new Vector2(0f, 1f);
+
+            // Подпись прижата к низу панели: раньше анкор оставался верхним и текст уезжал наверх.
+            var footer = MakeText(panel, "Щелчок — начать. Подсказку даст помощник в отсеке.", 17, TextAnchor.MiddleCenter,
+                new Vector2(0f, 16f), new Vector2(804f, 24f), new Color(0.6f, 0.63f, 0.66f));
+            var frt = footer.rectTransform;
+            frt.anchorMin = new Vector2(0.5f, 0f);
+            frt.anchorMax = new Vector2(0.5f, 0f);
+            frt.pivot = new Vector2(0.5f, 0f);
+            frt.anchoredPosition = new Vector2(0f, 14f);
+
             tutorialPanel = panel.gameObject;
             panel.SetAsLastSibling();
         }
@@ -342,7 +473,7 @@ namespace Glubina
         private void AddLine(string text, Color color)
         {
             if (logRoot == null) return;
-            var t = MakeText(logRoot, text, 19, TextAnchor.UpperLeft, new Vector2(14f, -10f), new Vector2(712f, 24f), color);
+            var t = MakeText(logRoot, text, 19, TextAnchor.UpperLeft, new Vector2(8f, -10f), new Vector2(492f, 24f), color);
             logLines.Add(t);
 
             float y = -10f;
@@ -350,7 +481,7 @@ namespace Glubina
             {
                 var l = logLines[i];
                 float h = Mathf.Max(22f, l.preferredHeight + 2f);
-                l.rectTransform.anchoredPosition = new Vector2(14f, y);
+                l.rectTransform.anchoredPosition = new Vector2(8f, y);
                 int age = logLines.Count - 1 - i;
                 var c = l.color;
                 c.a = Mathf.Clamp01(1f - age * 0.13f);
@@ -366,18 +497,14 @@ namespace Glubina
 
         public void Pulse(Device d)
         {
-            if (d != null) StartCoroutine(Blink(d));
-        }
-
-        private IEnumerator Blink(Device d)
-        {
-            d.SetHighlight(true);
-            yield return new WaitForSeconds(0.3f);
-            if (d != null) d.SetHighlight(false);
+            // Раньше здесь включалась эмиссия на приборе — в тёмном отсеке это читалось
+            // как «свет из ниоткуда». Подтверждение приходит строкой в логе, без свечения.
         }
 
         public void FlashScreen(Color color, float seconds)
         {
+            // Полноэкранная цветная вспышка тоже выглядела как посторонний источник света.
+            // Оставляем только едва заметное затемнение краёв, без ярких заливок.
             var go = new GameObject("Flash", typeof(Image));
             var rt = go.GetComponent<RectTransform>();
             rt.SetParent(canvas.transform, false);
@@ -386,9 +513,9 @@ namespace Glubina
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
             var img = go.GetComponent<Image>();
-            img.color = color;
+            img.color = new Color(color.r, color.g, color.b, Mathf.Min(color.a, 0.08f));
             img.raycastTarget = false;
-            Destroy(go, seconds);
+            Destroy(go, Mathf.Min(seconds, 0.25f));
         }
 
         // ---------- Кодовый замок ----------
@@ -397,16 +524,45 @@ namespace Glubina
             if (keypadPanel != null) return;
             HiddenUi.SetCursor(true);
             keypadBuffer = "";
+            codeLength = string.IsNullOrEmpty(sess != null ? sess.Code : null) ? 3 : sess.Code.Length;
 
-            var panel = MakePanel(canvas.transform, "Keypad", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(420f, 540f), new Vector2(0.5f, 0.5f));
-            panel.GetComponent<Image>().color = new Color(0.04f, 0.05f, 0.06f, 0.97f);
-            panel.GetComponent<Image>().raycastTarget = true;
-            keypadRect = panel;
+            // Полупрозрачный затемняющий слой: он и ловит клики, чтобы они не уходили в мир.
+            var shade = new GameObject("KeypadShade", typeof(Image));
+            var shadeRt = shade.GetComponent<RectTransform>();
+            shadeRt.SetParent(canvas.transform, false);
+            shadeRt.anchorMin = Vector2.zero;
+            shadeRt.anchorMax = Vector2.one;
+            shadeRt.offsetMin = Vector2.zero;
+            shadeRt.offsetMax = Vector2.zero;
+            var shadeImg = shade.GetComponent<Image>();
+            shadeImg.color = new Color(0.02f, 0.03f, 0.04f, 0.62f);
+            shadeImg.raycastTarget = true;
+            keypadShade = shade;
 
-            MakeText(panel, "КОДОВЫЙ ЗАМОК", 21, TextAnchor.UpperCenter, new Vector2(0f, -16f), new Vector2(390f, 28f), Dim);
-            keypadDisplay = MakeText(panel, "_ _ _", 52, TextAnchor.UpperCenter, new Vector2(0f, -56f), new Vector2(390f, 64f), Accent);
-            MakeText(panel, "Цифры кода — в найденных документах", 16, TextAnchor.UpperCenter,
+            // Карточки нет: только тонкая линия сверху и воздух вокруг цифр.
+            var panel = new GameObject("Keypad", typeof(RectTransform));
+            var panelRt = panel.GetComponent<RectTransform>();
+            panelRt.SetParent(canvas.transform, false);
+            panelRt.anchorMin = panelRt.anchorMax = new Vector2(0.5f, 0.5f);
+            panelRt.pivot = new Vector2(0.5f, 0.5f);
+            panelRt.anchoredPosition = Vector2.zero;
+            panelRt.sizeDelta = new Vector2(420f, 560f);
+            keypadRect = panelRt;
+
+            var divider = new GameObject("Divider", typeof(Image));
+            var line = divider.GetComponent<RectTransform>();
+            line.SetParent(panelRt, false);
+            line.anchorMin = line.anchorMax = new Vector2(0.5f, 1f);
+            line.pivot = new Vector2(0.5f, 1f);
+            line.anchoredPosition = new Vector2(0f, 0f);
+            line.sizeDelta = new Vector2(300f, 1f);
+            var lineImg = divider.GetComponent<Image>();
+            lineImg.color = new Color(Accent.r, Accent.g, Accent.b, 0.5f);
+            lineImg.raycastTarget = false;
+
+            MakeText(panelRt, "Кодовый замок", 19, TextAnchor.UpperCenter, new Vector2(0f, -14f), new Vector2(390f, 26f), Dim);
+            keypadDisplay = MakeText(panelRt, "_ _ _", 56, TextAnchor.UpperCenter, new Vector2(0f, -52f), new Vector2(390f, 70f), Accent);
+            MakeText(panelRt, "Цифры — в найденных документах", 15, TextAnchor.UpperCenter,
                 new Vector2(0f, -126f), new Vector2(390f, 22f), new Color(0.6f, 0.63f, 0.66f));
 
             string[] keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "OK" };
@@ -414,38 +570,50 @@ namespace Glubina
             {
                 int col = i % 3, row = i / 3;
                 string k = keys[i];
-                var btn = MakeKeyButton(panel, k, new Vector2(-130f + col * 130f, -170f - row * 80f));
+                var btn = MakeKeyButton(panelRt, k, new Vector2(-130f + col * 130f, -168f - row * 82f));
                 btn.onClick.AddListener(() => OnKey(k));
             }
 
-            var close = MakeKeyButton(panel, "Закрыть", new Vector2(0f, -170f - 4 * 80f), new Vector2(300f, 58f));
+            var close = MakeFlatButton(panelRt, "Закрыть", new Vector2(130f, -470f), new Vector2(160f, 26f));
             close.onClick.AddListener(CloseKeypad);
 
-            keypadPanel = panel.gameObject;
-            panel.SetAsLastSibling();
+            keypadPanel = panel;
+            panel.transform.SetAsLastSibling();
         }
 
         private Button MakeKeyButton(Transform parent, string label, Vector2 pos, Vector2? size = null)
         {
+            // Цифра — крупный текст на тонкой рамке-линии, без залитой плитки.
             var go = new GameObject("Key_" + label, typeof(Image), typeof(Button));
             var rt = go.GetComponent<RectTransform>();
             rt.SetParent(parent, false);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
             rt.anchoredPosition = pos;
-            rt.sizeDelta = size ?? new Vector2(112f, 66f);
+            rt.sizeDelta = size ?? new Vector2(112f, 68f);
 
             var img = go.GetComponent<Image>();
-            img.color = new Color(0.16f, 0.18f, 0.2f, 1f);
+            img.color = new Color(1f, 1f, 1f, 0.03f);
+            img.raycastTarget = true;
 
             var b = go.GetComponent<Button>();
             b.targetGraphic = img;
             var colors = b.colors;
-            colors.highlightedColor = new Color(0.55f, 0.7f, 0.5f);
-            colors.pressedColor = new Color(0.35f, 0.5f, 0.3f);
+            colors.normalColor = new Color(1f, 1f, 1f, 1f);
+            colors.highlightedColor = new Color(0.78f, 0.92f, 0.7f);
+            colors.pressedColor = new Color(0.62f, 0.8f, 0.55f);
+            colors.selectedColor = Color.white;
+            colors.fadeDuration = 0.08f;
             b.colors = colors;
 
-            var t = MakeText(go.transform, label, 28, TextAnchor.MiddleCenter, Vector2.zero, rt.sizeDelta, Color.white);
+            // Тонкая рамка: четыре линии по краям плитки.
+            AddEdge(rt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(0f, 1f));
+            AddEdge(rt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(0f, 1f));
+            AddEdge(rt, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0f), new Vector2(1f, 0f));
+            AddEdge(rt, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0f), new Vector2(1f, 0f));
+
+            var t = MakeText(go.transform, label, label.Length > 1 ? 20 : 34, TextAnchor.MiddleCenter, Vector2.zero, rt.sizeDelta,
+                label.Length > 1 ? Dim : Color.white);
             var trt = t.rectTransform;
             trt.anchorMin = Vector2.zero;
             trt.anchorMax = Vector2.one;
@@ -456,6 +624,21 @@ namespace Glubina
             return b;
         }
 
+        private static void AddEdge(RectTransform parent, Vector2 aMin, Vector2 aMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            var go = new GameObject("Edge", typeof(Image));
+            var rt = go.GetComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            rt.anchorMin = aMin;
+            rt.anchorMax = aMax;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+            var img = go.GetComponent<Image>();
+            img.color = new Color(0.75f, 0.79f, 0.8f, 0.28f);
+            img.raycastTarget = false;
+        }
+
         private void OnKey(string k)
         {
             if (k == "C") keypadBuffer = "";
@@ -464,12 +647,16 @@ namespace Glubina
                 if (session != null) session.SubmitCode(keypadBuffer, session.GetDevice("documentSafe"));
                 return;
             }
-            else if (keypadBuffer.Length < 6) keypadBuffer += k;
+            else if (keypadBuffer.Length < codeLength) keypadBuffer += k;
 
             if (keypadDisplay != null)
                 keypadDisplay.text = keypadBuffer.Length == 0
                     ? "_ _ _"
                     : string.Join(" ", keypadBuffer.ToCharArray());
+
+            // После последней цифры ввод завершается сам: жать «OK» отдельно не нужно.
+            if (keypadBuffer.Length == codeLength && session != null)
+                session.SubmitCode(keypadBuffer, session.GetDevice("documentSafe"));
         }
 
         public void ShakeKeypad() => shakeTimer = 0.36f;
@@ -497,6 +684,7 @@ namespace Glubina
 
         public void CloseKeypad()
         {
+            if (keypadShade != null) { Destroy(keypadShade); keypadShade = null; }
             if (keypadPanel == null) return;
             Destroy(keypadPanel);
             keypadPanel = null;
@@ -515,24 +703,41 @@ namespace Glubina
             panel.offsetMin = Vector2.zero;
             panel.offsetMax = Vector2.zero;
             panel.GetComponent<Image>().color = new Color(0.02f, 0.03f, 0.04f, 0.92f);
+            panel.GetComponent<Image>().raycastTarget = true;
 
-            var box = MakePanel(panel, "Box", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(780f, 380f), new Vector2(0.5f, 0.5f));
-            box.GetComponent<Image>().color = new Color(0.06f, 0.07f, 0.08f, 1f);
+            var box = new GameObject("Box", typeof(RectTransform));
+            var boxRt = box.GetComponent<RectTransform>();
+            boxRt.SetParent(panel, false);
+            boxRt.anchorMin = boxRt.anchorMax = new Vector2(0.5f, 0.5f);
+            boxRt.pivot = new Vector2(0.5f, 0.5f);
+            boxRt.anchoredPosition = Vector2.zero;
+            boxRt.sizeDelta = new Vector2(800f, 400f);
 
-            var t1 = MakeText(box, title, 42, TextAnchor.UpperCenter, new Vector2(0f, -32f), new Vector2(720f, 54f), Accent);
+            var divider = new GameObject("Divider", typeof(Image));
+            var line = divider.GetComponent<RectTransform>();
+            line.SetParent(boxRt, false);
+            line.anchorMin = line.anchorMax = new Vector2(0.5f, 1f);
+            line.pivot = new Vector2(0.5f, 1f);
+            line.anchoredPosition = new Vector2(0f, 0f);
+            line.sizeDelta = new Vector2(320f, 1f);
+            var lineImg = divider.GetComponent<Image>();
+            lineImg.color = new Color(Accent.r, Accent.g, Accent.b, 0.55f);
+            lineImg.raycastTarget = false;
+
+            var t1 = MakeText(boxRt, title, 40, TextAnchor.UpperCenter, new Vector2(0f, -36f), new Vector2(740f, 54f), Accent);
             t1.rectTransform.anchorMin = new Vector2(0f, 1f);
             t1.rectTransform.anchorMax = new Vector2(1f, 1f);
             t1.rectTransform.pivot = new Vector2(0.5f, 1f);
-            t1.rectTransform.anchoredPosition = new Vector2(0f, -32f);
+            t1.rectTransform.anchoredPosition = new Vector2(0f, -36f);
 
-            var t2 = MakeText(box, text, 21, TextAnchor.UpperCenter, new Vector2(0f, -100f), new Vector2(700f, 130f), Dim);
+            var t2 = MakeText(boxRt, text, 21, TextAnchor.UpperCenter, new Vector2(0f, -104f), new Vector2(720f, 150f), Dim);
             t2.rectTransform.anchorMin = new Vector2(0f, 1f);
             t2.rectTransform.anchorMax = new Vector2(1f, 1f);
             t2.rectTransform.pivot = new Vector2(0.5f, 1f);
-            t2.rectTransform.anchoredPosition = new Vector2(0f, -100f);
+            t2.rectTransform.anchoredPosition = new Vector2(0f, -104f);
+            t2.lineSpacing = 1.15f;
 
-            var again = MakeKeyButton(box, "Начать заново", new Vector2(0f, -270f), new Vector2(320f, 62f));
+            var again = MakeFlatButton(boxRt, "Начать заново", new Vector2(310f, -288f), new Vector2(180f, 28f));
             again.onClick.AddListener(() => sess.Restart());
 
             endingPanel = panel.gameObject;

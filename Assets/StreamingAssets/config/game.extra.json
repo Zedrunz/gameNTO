@@ -1,0 +1,24 @@
+{
+  "devices": [
+    {
+      "id": "oxygenCellB",
+      "kind": "supplyCrate",
+      "objectName": "OxygenCellB",
+      "title": "Запасной баллон",
+      "params": {
+        "oxygen": 25.0,
+        "pressure": 0.0,
+        "uses": 1,
+        "message": "Запасной баллон"
+      },
+      "spawn": {
+        "x": 8.2,
+        "y": 0.5,
+        "z": 5.4,
+        "sx": 0.72,
+        "sy": 0.86,
+        "color": "#8C6B3F"
+      }
+    }
+  ]
+}

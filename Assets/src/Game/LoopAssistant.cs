@@ -85,8 +85,6 @@ namespace Glubina
         private LoopAdvice current;
         private bool hasCurrent;
         private float refreshClock;
-        private Vector3 baseLocalPosition;
-        private Material eyeMaterial;
         private Device highlightedDevice;
         private GameObject highlightedObject;
         private Renderer[] highlightedRenderers;
@@ -101,7 +99,7 @@ namespace Glubina
         {
             session = gameSession;
             isCollected = session.IsDocumentCollected;
-            BuildDrone();
+            // Визуального дрона в отсеке нет: подсказки идут только в панель справа снизу.
             Refresh(true);
         }
 
@@ -114,15 +112,6 @@ namespace Glubina
             {
                 refreshClock = 0.6f;
                 Refresh(false);
-            }
-
-            float bob = Mathf.Sin(Time.time * 2.6f) * 0.025f;
-            transform.localPosition = baseLocalPosition + new Vector3(0f, bob, 0f);
-            transform.localRotation = Quaternion.Euler(0f, Mathf.Sin(Time.time * 1.3f) * 5f, 0f);
-            if (eyeMaterial != null)
-            {
-                float pulse = 0.65f + Mathf.Sin(Time.time * 4f) * 0.2f;
-                eyeMaterial.SetColor("_EmissionColor", new Color(0.25f * pulse, 0.85f * pulse, 1f * pulse));
             }
         }
 
@@ -142,59 +131,6 @@ namespace Glubina
             hasCurrent = true;
             if (session.Hud != null) session.Hud.SetAssistantText(current.Text);
             PulseTarget(current);
-        }
-
-        private void BuildDrone()
-        {
-            var camera = Camera.main;
-            if (camera == null) return;
-
-            transform.SetParent(camera.transform, false);
-            baseLocalPosition = new Vector3(0.58f, -0.34f, 1.55f);
-            transform.localPosition = baseLocalPosition;
-            transform.localScale = Vector3.one;
-
-            var bodyMat = MakeMaterial("bot_body", new Color(0.12f, 0.15f, 0.17f));
-            var trimMat = MakeMaterial("bot_trim", new Color(0.42f, 0.55f, 0.58f));
-            eyeMaterial = MakeMaterial("bot_eye", new Color(0.2f, 0.75f, 0.9f));
-            eyeMaterial.EnableKeyword("_EMISSION");
-            eyeMaterial.SetColor("_EmissionColor", new Color(0.25f, 0.85f, 1f));
-
-            Primitive(PrimitiveType.Sphere, Vector3.zero, new Vector3(0.2f, 0.13f, 0.16f), bodyMat);
-            Primitive(PrimitiveType.Cube, new Vector3(-0.17f, 0f, 0f), new Vector3(0.12f, 0.045f, 0.08f), trimMat);
-            Primitive(PrimitiveType.Cube, new Vector3(0.17f, 0f, 0f), new Vector3(0.12f, 0.045f, 0.08f), trimMat);
-            Primitive(PrimitiveType.Cylinder, new Vector3(-0.17f, -0.065f, 0f), new Vector3(0.055f, 0.045f, 0.055f), trimMat);
-            Primitive(PrimitiveType.Cylinder, new Vector3(0.17f, -0.065f, 0f), new Vector3(0.055f, 0.045f, 0.055f), trimMat);
-            Primitive(PrimitiveType.Cube, new Vector3(0f, 0.1f, 0f), new Vector3(0.02f, 0.09f, 0.02f), trimMat);
-            Primitive(PrimitiveType.Sphere, new Vector3(0f, 0f, -0.145f), new Vector3(0.075f, 0.05f, 0.025f), eyeMaterial);
-
-            var collider = gameObject.AddComponent<SphereCollider>();
-            collider.radius = 0.23f;
-        }
-
-        private Renderer Primitive(PrimitiveType type, Vector3 position, Vector3 scale, Material material)
-        {
-            var go = GameObject.CreatePrimitive(type);
-            go.name = "BotPart";
-            go.transform.SetParent(transform, false);
-            go.transform.localPosition = position;
-            go.transform.localScale = scale;
-            var renderer = go.GetComponent<Renderer>();
-            if (renderer != null) renderer.sharedMaterial = material;
-            var collider = go.GetComponent<Collider>();
-            if (collider != null) Destroy(collider);
-            return renderer;
-        }
-
-        private static Material MakeMaterial(string name, Color color)
-        {
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
-            var material = new Material(shader) { name = name };
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-            material.color = color;
-            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.45f);
-            return material;
         }
 
         private void PulseTarget(LoopAdvice advice)
@@ -225,20 +161,8 @@ namespace Glubina
 
         private void SetHighlight(bool on)
         {
-            if (highlightedDevice != null)
-            {
-                highlightedDevice.SetHighlight(on);
-                return;
-            }
-            if (highlightedRenderers == null) return;
-            foreach (var renderer in highlightedRenderers)
-            {
-                if (renderer == null) continue;
-                var block = new MaterialPropertyBlock();
-                renderer.GetPropertyBlock(block);
-                block.SetColor("_EmissionColor", on ? new Color(0.25f, 0.65f, 0.3f) : Color.black);
-                renderer.SetPropertyBlock(block);
-            }
+            // Раньше прибор подсвечивался эмиссией — в тёмном отсеке это читалось как
+            // «из ниоткуда появился свет». Подсказка теперь только текстом в панели.
         }
 
         private void ClearHighlight()
@@ -253,7 +177,6 @@ namespace Glubina
         {
             ClearHighlight();
             if (Instance == this) Instance = null;
-            if (eyeMaterial != null) Destroy(eyeMaterial);
         }
     }
 }

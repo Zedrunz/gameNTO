@@ -36,13 +36,14 @@ public class QuestHints : MonoBehaviour
     private void Awake()
     {
         instance = this;
-        total = FindObjectsByType<InspectableVaporize>().Length;
         BuildUI();
         label.text = string.Empty;  // задачу показывает строка objective, дубль снизу не нужен
     }
 
     private void Start()
     {
+        total = FindObjectsByType<InspectableVaporize>().Length;
+
         foreach (var t in FindObjectsByType<Transform>())
         {
             if (!string.Equals(t.name, "door", System.StringComparison.OrdinalIgnoreCase)) continue;

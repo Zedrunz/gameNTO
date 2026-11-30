@@ -1,6 +1,6 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 [DefaultExecutionOrder(-50)]
 [RequireComponent(typeof(Collider))]
@@ -17,16 +17,13 @@ public class InspectableVaporize : MonoBehaviour
     [SerializeField] private float approachDuration = 1f;
     [Range(0.1f, 1f)] [SerializeField] private float screenFill = 0.8f;
 
-    [Header("Испарение")]
-    [SerializeField] private float vaporDelay = 0.35f;
-    [SerializeField] private float vaporDuration = 1.2f;
-
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    [Header("Уход под игрока")]
+    [SerializeField] private float cameraHoldTime = 0.15f;
+    [SerializeField] private float diveDuration = 0.45f;
+    [SerializeField] private float underPlayerDepth = 2.2f;
 
     public static int ConsumedClickFrame { get; private set; } = -1;
 
-    private readonly Dictionary<Renderer, Color> _baseColors = new Dictionary<Renderer, Color>();
     private Collider _collider;
     private Vector3 _worldSize;
     private float _fit = 1f;
@@ -40,13 +37,7 @@ public class InspectableVaporize : MonoBehaviour
 
     private void Start()
     {
-        _worldSize = _collider.bounds.size;
-        foreach (var r in GetComponentsInChildren<Renderer>())
-        {
-            Material mat = r.sharedMaterial;
-            if (!mat) continue;
-            _baseColors[r] = mat.HasProperty(BaseColorId) ? mat.GetColor(BaseColorId) : mat.color;
-        }
+        _worldSize = WorldSize(_collider);
     }
 
     private void Update()
@@ -90,6 +81,7 @@ public class InspectableVaporize : MonoBehaviour
         Release();
 
         Vector3 startPos = transform.position;
+        Quaternion startRot = transform.rotation;
         Vector3 startScale = transform.localScale;
 
         float halfHeight = approachDistance * Mathf.Tan(targetCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
@@ -101,43 +93,60 @@ public class InspectableVaporize : MonoBehaviour
         for (float t = 0f; t < 1f; t += Time.deltaTime / approachDuration)
         {
             float p = EaseOut(t);
-            transform.position = Vector3.Lerp(startPos, cam.TransformPoint(0f, 0f, approachDistance), p);
+            transform.position = Vector3.Lerp(startPos, HeldPosition(cam), p);
+            transform.rotation = Quaternion.Slerp(startRot, HeldRotation(cam), p);
             transform.localScale = Vector3.Lerp(startScale, endScale, p);
             yield return null;
         }
 
-        transform.position = cam.TransformPoint(0f, 0f, approachDistance);
+        transform.position = HeldPosition(cam);
+        transform.rotation = HeldRotation(cam);
         transform.localScale = endScale;
 
-        yield return new WaitForSeconds(vaporDelay);
-        yield return Evaporate();
-    }
-
-    private IEnumerator Evaporate()
-    {
-        Vector3 startPos = transform.position;
-        Vector3 startScale = transform.localScale;
-        float visualHeight = Mathf.Max(0.1f, _worldSize.y * _fit);
-        float visualWidth = Mathf.Max(0.1f, _worldSize.x * _fit);
-        float rise = visualHeight * 1.5f + 0.2f;
-        float jitter = visualWidth * 0.08f;
-        float seed = Random.value * 100f;
-
-        for (float t = 0f; t < 1f; t += Time.deltaTime / vaporDuration)
+        float hold = 0f;
+        while (hold < cameraHoldTime)
         {
-            float e = Mathf.Clamp01(t);
-            Vector3 wobble = new Vector3(
-                Mathf.PerlinNoise(seed, Time.time * 3f) - 0.5f,
-                0f,
-                Mathf.PerlinNoise(seed + 7f, Time.time * 3f) - 0.5f) * (jitter * (1f - e));
+            hold += Time.deltaTime;
+            transform.position = HeldPosition(cam);
+            transform.rotation = HeldRotation(cam);
+            yield return null;
+        }
 
-            transform.position = startPos + Vector3.up * (rise * e * e) + wobble;
-            transform.localScale = startScale * (1f - e * 0.9f);
-            SetFade(e);
+        Vector3 diveStart = transform.position;
+        for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.05f, diveDuration))
+        {
+            float p = t * t;
+            transform.position = Vector3.Lerp(diveStart, UnderPlayer(cam), p);
             yield return null;
         }
 
         Destroy(gameObject);
+    }
+
+    private Vector3 HeldPosition(Transform cam)
+    {
+        return cam.TransformPoint(0f, -0.04f, approachDistance);
+    }
+
+    private static Quaternion HeldRotation(Transform cam)
+    {
+        return cam.rotation;
+    }
+
+    private Vector3 UnderPlayer(Transform cam)
+    {
+        Vector3 forward = cam.forward;
+        forward.y = 0f;
+        forward = forward.sqrMagnitude > 0.001f ? forward.normalized : cam.right;
+        return cam.position - Vector3.up * underPlayerDepth + forward * 0.25f;
+    }
+
+    private static Vector3 WorldSize(Collider col)
+    {
+        var mf = col.GetComponent<MeshFilter>();
+        if (mf != null && mf.sharedMesh != null)
+            return Vector3.Scale(mf.sharedMesh.bounds.size, col.transform.lossyScale);
+        return col.bounds.size;
     }
 
     private void Release()
@@ -156,25 +165,50 @@ public class InspectableVaporize : MonoBehaviour
             animator.enabled = false;
     }
 
-    private void SetFade(float fade)
-    {
-        var block = new MaterialPropertyBlock();
-        foreach (var pair in _baseColors)
-        {
-            if (!pair.Key) continue;
-            Color c = pair.Value;
-            c.a *= 1f - Mathf.Clamp01(fade);
-            block.Clear();
-            block.SetColor(BaseColorId, c);
-            block.SetColor(ColorId, c);
-            pair.Key.SetPropertyBlock(block);
-        }
-    }
-
     private static float EaseOut(float t)
     {
         t = Mathf.Clamp01(t);
         return 1f - (1f - t) * (1f - t);
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Bootstrap()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name == "Menu") return;
+
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (!IsPaperName(t.name) || t.GetComponent<InspectableVaporize>() != null) continue;
+
+                if (t.GetComponent<Collider>() == null)
+                {
+                    var mf = t.GetComponent<MeshFilter>();
+                    var bc = t.gameObject.AddComponent<BoxCollider>();
+                    if (mf != null && mf.sharedMesh != null)
+                    {
+                        bc.center = mf.sharedMesh.bounds.center;
+                        bc.size = mf.sharedMesh.bounds.size;
+                    }
+                }
+
+                t.gameObject.AddComponent<InspectableVaporize>();
+            }
+        }
+    }
+
+    private static bool IsPaperName(string n)
+    {
+        if (n.StartsWith("list", System.StringComparison.OrdinalIgnoreCase)) return true;
+        return n.IndexOf("paper", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+               n.IndexOf("бумаг", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static bool Clicked()
